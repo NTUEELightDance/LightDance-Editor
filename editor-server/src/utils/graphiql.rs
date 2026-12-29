@@ -69,9 +69,56 @@ impl<'a> GraphiQLBuilder<'a> {
               type="application/javascript"
             ></script>
             <script>
+              // GraphiQL's default TypeRef depth is too shallow for the nested list inputs.
+              const expandTypeRef = (query) => {{
+                const fragmentStart = query.indexOf("fragment TypeRef on __Type");
+                if (fragmentStart === -1) {{
+                  throw new Error("Introspection query is missing its TypeRef fragment");
+                }}
+
+                const fragmentOpen = query.indexOf("{{", fragmentStart);
+                let braceDepth = 0;
+                let fragmentEnd = -1;
+                for (let i = fragmentOpen; i < query.length; i += 1) {{
+                  if (query[i] === "{{") {{
+                    braceDepth += 1;
+                  }} else if (query[i] === "}}") {{
+                    braceDepth -= 1;
+                    if (braceDepth === 0) {{
+                      fragmentEnd = i + 1;
+                      break;
+                    }}
+                  }}
+                }}
+
+                if (fragmentEnd === -1) {{
+                  throw new Error("Introspection query has an invalid TypeRef fragment");
+                }}
+
+                let fields = "kind\n name";
+                for (let depth = 0; depth < 12; depth += 1) {{
+                  fields = "kind\n name\n ofType {{\n" + fields + "\n}}";
+                }}
+
+                const fragment =
+                  "fragment TypeRef on __Type {{\n" + fields + "\n}}";
+                return query.slice(0, fragmentStart) + fragment + query.slice(fragmentEnd);
+              }};
+
               customFetch = (url, opts = {{}}) => {{
-                return fetch(url, {{...opts, credentials: 'same-origin'}})
-              }}
+                let requestOptions = opts;
+                if (typeof opts.body === "string") {{
+                  const request = JSON.parse(opts.body);
+                  if (
+                    request.operationName === "IntrospectionQuery" &&
+                    typeof request.query === "string"
+                  ) {{
+                    request.query = expandTypeRef(request.query);
+                    requestOptions = {{...opts, body: JSON.stringify(request)}};
+                  }}
+                }}
+                return fetch(url, {{...requestOptions, credentials: "same-origin"}});
+              }};
 
               createUrl = (endpoint, subscription = false) => {{
                 const url = new URL(endpoint, window.location.origin);
@@ -79,7 +126,7 @@ impl<'a> GraphiQLBuilder<'a> {
                   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
                 }}
                 return url.toString();
-              }}
+              }};
 
               ReactDOM.render(
                 React.createElement(GraphiQL, {{

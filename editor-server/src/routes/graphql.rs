@@ -41,7 +41,7 @@ async fn graphql(
 async fn graphiql() -> impl IntoResponse {
     Html(
         GraphiQLBuilder::build()
-            .version("2.0.9")
+            .version("2.4.7")
             .endpoint("/graphql")
             .subscription_endpoint("/graphql-websocket")
             .finish(),
